@@ -1,0 +1,55 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: finops_db
+    environment:
+      POSTGRES_DB: finops
+      POSTGRES_USER: finops
+      POSTGRES_PASSWORD: finops
+    ports:
+      - '5434:5432'
+    volumes:
+      - finops_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U finops -d finops']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: finops_backend
+    environment:
+      DATABASE_URL: postgresql+psycopg2://finops:finops@db:5432/finops
+      SECRET_KEY: change_me_now
+      ACCESS_TOKEN_EXPIRE_MINUTES: 720
+      STOPPED_DAYS_THRESHOLD: 7
+      GROWTH_THRESHOLD_PERCENT: 20
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    ports:
+      - '8002:8000'
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - ${HOME}/.aws:/root/.aws:ro
+
+  frontend:
+    build: ./frontend
+    container_name: finops_frontend
+    environment:
+      VITE_API_URL: http://localhost:8002
+    ports:
+      - '5176:5173'
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+volumes:
+  finops_db_data:
